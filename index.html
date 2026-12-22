@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 동네 배리어프리 길찾기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@300;400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- ▼ 카카오맵 JavaScript 키를 appkey= 뒤에 붙여넣으세요.
+     developers.kakao.com → 앱 추가 → [카카오맵] 사용 설정 ON
+     → JavaScript 키에 도메인(http://localhost:8080) 등록
+     키가 없으면 배경 지도 없이 선으로만 표시됩니다. -->
+<script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=01f47d2021c7d12081ec6c1f53706a96&libraries=services"></script>
+
+<style>
+:root{
+  --paper:#E4E9EB; --paper-2:#D6DDE0; --ink:#14222A; --ink-soft:#4C6069;
+  --rule:#B9C4C8; --panel:#F2F5F6;
+  --ok:#2E7D5B; --warn:#C98A1E; --bad:#B8402F; --route:#1B5E9E; --alt:#7A8B92;
+  --from:#2E7D5B; --to:#B8402F;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#111B20; --paper-2:#0B1418; --ink:#DFE8EB; --ink-soft:#8FA3AC;
+    --rule:#2A3B43; --panel:#16232A;
+    --ok:#5FB68C; --warn:#DDA83C; --bad:#E8705C; --route:#5AA7E8; --alt:#6B7F88;
+    --from:#5FB68C; --to:#E8705C;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#111B20; --paper-2:#0B1418; --ink:#DFE8EB; --ink-soft:#8FA3AC;
+  --rule:#2A3B43; --panel:#16232A;
+  --ok:#5FB68C; --warn:#DDA83C; --bad:#E8705C; --route:#5AA7E8; --alt:#6B7F88;
+  --from:#5FB68C; --to:#E8705C;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"IBM Plex Sans KR","Apple SD Gothic Neo",sans-serif;font-weight:300;
+  display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+header{padding:13px 20px 11px;border-bottom:1px solid var(--rule);
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+h1{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.sub{font-size:12.5px;color:var(--ink-soft)}
+main{flex:1;display:flex;min-height:0}
+#map{flex:1;position:relative;background:var(--paper-2);min-height:320px;overflow:hidden;touch-action:none}
+#lockNote{font-size:11.5px;color:var(--ink-soft);line-height:1.5;margin:7px 0 0}
+button.act.ready{border-color:var(--ink);background:var(--paper-2)}
+#fallback{position:absolute;inset:0}
+#fallback svg{width:100%;height:100%;display:block}
+#fallback line,#fallback polyline{vector-effect:non-scaling-stroke}
+aside{width:300px;flex-shrink:0;border-left:1px solid var(--rule);background:var(--panel);
+  overflow-y:auto;padding:16px 18px 30px}
+.opt{margin-bottom:15px}
+.opt .lab{font-size:13.5px;margin-bottom:6px;display:flex;align-items:baseline;gap:7px}
+.opt .lab em{font-style:normal;font-size:11.5px;color:var(--ink-soft)}
+.seg{display:flex;border:1px solid var(--rule);border-radius:4px;overflow:hidden}
+.seg button{flex:1;padding:8px 2px;border:none;background:none;color:inherit;
+  font:inherit;font-size:13px;cursor:pointer;border-left:1px solid var(--rule)}
+.seg button:first-child{border-left:none}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.seg button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+.seg.small button{font-size:12px;padding:7px 1px}
+.ends{font-size:11.5px;color:var(--ink-soft);display:flex;justify-content:space-between;margin-top:4px}
+.dim{opacity:.4;pointer-events:none}
+.pts{display:flex;flex-direction:column;gap:5px;font-size:13px;margin-bottom:9px}
+.pt{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--rule);border-radius:4px}
+.dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.pt .v{font-family:"IBM Plex Mono",monospace;font-size:12px;margin-left:auto;color:var(--ink-soft)}
+button.act{width:100%;padding:8px;border:1px solid var(--rule);background:none;color:inherit;
+  font:inherit;font-size:12.5px;border-radius:4px;cursor:pointer}
+button.act:hover{background:var(--paper-2)}
+hr{border:none;border-top:1px solid var(--rule);margin:16px 0}
+#result{min-height:60px}
+.empty{font-size:13px;color:var(--ink-soft);line-height:1.65;margin:0}
+.big{font-family:"IBM Plex Mono",monospace;font-size:26px;font-weight:500;margin:0 0 2px}
+.unit{font-size:14px;color:var(--ink-soft);font-weight:400}
+.row{display:flex;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--rule)}
+.row dt{width:70px;flex-shrink:0;color:var(--ink-soft);margin:0}
+.row dd{margin:0;line-height:1.5}
+dl{margin:8px 0 0}
+.bar{display:flex;height:7px;border-radius:4px;overflow:hidden;margin:3px 0 2px;background:var(--paper-2)}
+.bar i{display:block}
+.legend{display:flex;gap:11px;font-size:11.5px;color:var(--ink-soft);margin-top:5px}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend i{width:8px;height:8px;border-radius:2px;display:block}
+.fail{color:var(--bad);font-size:13.5px;line-height:1.6;margin:0}
+.note{font-size:12px;color:var(--ink-soft);line-height:1.6;margin-top:9px}
+footer{padding:8px 20px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink-soft)}
+@media (max-width:780px){
+  main{flex-direction:column}
+  aside{width:auto;border-left:none;border-top:1px solid var(--rule);max-height:52vh}
+  #map{min-height:40vh}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>우리 동네 배리어프리 길찾기</h1>
+  <span class="sub" id="sub"></span>
+</header>
+<main>
+  <div id="map"><div id="fallback"></div></div>
+  <aside>
+    <div class="pts">
+      <div class="pt"><span class="dot" style="background:var(--from)"></span>출발<span class="v" id="vFrom">지도를 누르세요</span></div>
+      <div class="pt"><span class="dot" style="background:var(--to)"></span>도착<span class="v" id="vTo">지도를 누르세요</span></div>
+    </div>
+    <button class="act" id="reset">다시 선택</button>
+    <p id="lockNote" hidden>경로가 고정되었습니다. 바꾸려면 <b>다시 선택</b>을 누르세요.</p>
+    <hr>
+
+    <div class="opt">
+      <div class="lab">도로 파임 판단</div>
+      <div class="seg"><button id="rd0">꺼짐</button><button id="rd1" aria-pressed="true">켜짐</button></div>
+    </div>
+
+    <div class="opt">
+      <div class="lab">경사도 판단</div>
+      <div class="seg"><button id="sl0">꺼짐</button><button id="sl1" aria-pressed="true">켜짐</button></div>
+    </div>
+
+    <div class="opt" id="wcBlock">
+      <div class="lab">휠체어 <em>어려운 구간을 짚어 줍니다</em></div>
+      <div class="seg"><button id="wc0" aria-pressed="true">꺼짐</button><button id="wc1">켜짐</button></div>
+    </div>
+
+    <div class="opt" id="careBlock">
+      <div class="lab">얼마나 돌아가도 되나요</div>
+      <div class="seg small">
+        <button id="c1">안 돌아감</button><button id="c2" aria-pressed="true">10%</button>
+        <button id="c3">25%</button><button id="c4">2배까지</button>
+      </div>
+      <div class="ends"><span>가까운 길</span><span>편한 길</span></div>
+    </div>
+    <p class="note" id="offNote" hidden>판단 항목을 모두 껐습니다. 항상 가장 짧은 길을 알려 줍니다.</p>
+
+    <hr>
+    <div id="result"><p class="empty">지도에서 출발지를 누르고, 이어서 도착지를 누르세요. 골목 위 어디든 누를 수 있습니다.</p></div>
+  </aside>
+</main>
+<footer id="foot"></footer>
+
+<script>
+const DATA = {"n":[{"i":"P2","y":36.3423883,"x":127.3746098,"g":"A","q":1,"rd":0,"sl":1,"o":["A10(원10)"]},{"i":"P3","y":36.342288,"x":127.374993,"g":"A","q":1,"rd":0,"sl":1,"o":["A11(원11)"]},{"i":"P4","y":36.3421831,"x":127.375373,"g":"A","q":1,"rd":0,"sl":1,"o":["A12(원12)"]},{"i":"P5","y":36.3420408,"x":127.3759374,"g":"A","q":1,"rd":0,"sl":1,"o":["A13(원13)"]},{"i":"P6","y":36.3419533,"x":127.3762709,"g":"A","q":1,"rd":0,"sl":1,"o":["A14(원14)"]},{"i":"P8","y":36.3418717,"x":127.3752711,"g":"A","q":1,"rd":0,"sl":0,"o":["A16(원16)"]},{"i":"P9","y":36.3418633,"x":127.3766147,"g":"A","q":1,"rd":0,"sl":1,"o":["A17(원17)"]},{"i":"P10","y":36.3417622,"x":127.3770008,"g":"A","q":1,"rd":0,"sl":0,"o":["A18(원18)"]},{"i":"P11","y":36.3417376,"x":127.3758198,"g":"A","q":1,"rd":0,"sl":0,"o":["A19(원19)"]},{"i":"P12","y":36.343583,"x":127.3747731,"g":"A","q":1,"rd":1,"sl":1,"o":["A2(원2)"]},{"i":"P13","y":36.3417288,"x":127.3771282,"g":"A","q":1,"rd":0,"sl":0,"o":["A20(원20)"]},{"i":"P14","y":36.3416586,"x":127.3773992,"g":"A","q":1,"rd":0,"sl":0,"o":["A21(원21)"]},{"i":"P15","y":36.3415246,"x":127.3743354,"g":"A","q":1,"rd":0,"sl":0,"o":["A22(원22)"]},{"i":"P16","y":36.341508,"x":127.3780018,"g":"A","q":1,"rd":0,"sl":0,"o":["A23(원23)"]},{"i":"P17","y":36.3414199,"x":127.3756966,"g":"A","q":1,"rd":0,"sl":0,"o":["A24(원24)"]},{"i":"P18","y":36.3414164,"x":127.3746985,"g":"A","q":1,"rd":0,"sl":1,"o":["A25(원25)"]},{"i":"P19","y":36.3414134,"x":127.3751212,"g":"A","q":1,"rd":0,"sl":1,"o":["A26(원26)"]},{"i":"P21","y":36.3411624,"x":127.3768348,"g":"A","q":1,"rd":0,"sl":0,"o":["A28(원28)"]},{"i":"P22","y":36.3410711,"x":127.3764634,"g":"A","q":1,"rd":0,"sl":1,"o":["A29(원29)"]},{"i":"P23","y":36.3431503,"x":127.3763676,"g":"A","q":1,"rd":0,"sl":1,"o":["A3(원3)"]},{"i":"P24","y":36.341066,"x":127.3760853,"g":"A","q":1,"rd":0,"sl":1,"o":["A30(원30)"]},{"i":"P25","y":36.34106,"x":127.3756395,"g":"A","q":1,"rd":1,"sl":1,"o":["A31(원31)"]},{"i":"P26","y":36.3410561,"x":127.3753578,"g":"A","q":1,"rd":1,"sl":0,"o":["A32(원32)"]},{"i":"P27","y":36.3410455,"x":127.3745732,"g":"A","q":1,"rd":1,"sl":1,"o":["A33(원33)"]},{"i":"P29","y":36.3408329,"x":127.3748279,"g":"A","q":1,"rd":1,"sl":1,"o":["A35(원35)"]},{"i":"P30","y":36.3407263,"x":127.3774911,"g":"A","q":3,"rd":1,"sl":1,"o":["A36(원36)","B5(원5)","C15(원15)"]},{"i":"P31","y":36.3406764,"x":127.3740789,"g":"A","q":1,"rd":0,"sl":0,"o":["A37(원37)"]},{"i":"P32","y":36.3406733,"x":127.377014,"g":"A","q":1,"rd":1,"sl":0,"o":["A38(원38)"]},{"i":"P33","y":36.3405692,"x":127.3766789,"g":"A","q":2,"rd":1,"sl":1,"o":["A39(원39)","B4(원4)"]},{"i":"P35","y":36.3404558,"x":127.3737846,"g":"A","q":1,"rd":1,"sl":1,"o":["A40(원41)"]},{"i":"P36","y":36.3403734,"x":127.3753786,"g":"A","q":1,"rd":1,"sl":1,"o":["A41(원42)"]},{"i":"P37","y":36.3402237,"x":127.3755579,"g":"A","q":1,"rd":1,"sl":1,"o":["A42(원43)"]},{"i":"P38","y":36.3401364,"x":127.3740515,"g":"A","q":1,"rd":1,"sl":1,"o":["A43(원44)"]},{"i":"P39","y":36.3400587,"x":127.3753111,"g":"A","q":2,"rd":1,"sl":1,"o":["A44(원45)","B2(원2)"]},{"i":"P40","y":36.3396569,"x":127.3746325,"g":"A","q":2,"rd":1,"sl":1,"o":["A45(원46)","B1(원1)"]},{"i":"P41","y":36.3428168,"x":127.3775967,"g":"A","q":1,"rd":0,"sl":0,"o":["A5(원5)"]},{"i":"P42","y":36.3426955,"x":127.3780438,"g":"A","q":1,"rd":0,"sl":0,"o":["A6(원6)"]},{"i":"P43","y":36.3425497,"x":127.3786182,"g":"A","q":1,"rd":0,"sl":0,"o":["A7(원7)"]},{"i":"P44","y":36.3424866,"x":127.3744694,"g":"A","q":1,"rd":1,"sl":1,"o":["A8(원8)"]},{"i":"P46","y":36.3381314,"x":127.3765117,"g":"B","q":1,"rd":0,"sl":1,"o":["B10(원10)"]},{"i":"P47","y":36.3385577,"x":127.377093,"g":"B","q":1,"rd":1,"sl":1,"o":["B11(원11)"]},{"i":"P48","y":36.3389527,"x":127.3775739,"g":"B","q":1,"rd":1,"sl":1,"o":["B12(원12)"]},{"i":"P49","y":36.339177,"x":127.3778646,"g":"B","q":1,"rd":1,"sl":1,"o":["B13(원13)"]},{"i":"P50","y":36.3393476,"x":127.3780826,"g":"B","q":1,"rd":1,"sl":1,"o":["B14(원14)"]},{"i":"P51","y":36.339774,"x":127.378597,"g":"B","q":1,"rd":1,"sl":1,"o":["B15(원15)"]},{"i":"P52","y":36.3372586,"x":127.3775323,"g":"B","q":1,"rd":1,"sl":0,"o":["B16(원16)"]},{"i":"P53","y":36.3376668,"x":127.378119,"g":"B","q":1,"rd":1,"sl":1,"o":["B17(원17)"]},{"i":"P54","y":36.3381611,"x":127.378528,"g":"B","q":1,"rd":1,"sl":0,"o":["B18(원18)"]},{"i":"P55","y":36.3384353,"x":127.3787354,"g":"B","q":1,"rd":1,"sl":0,"o":["B19(원19)"]},{"i":"P56","y":36.3386779,"x":127.3789649,"g":"B","q":1,"rd":1,"sl":1,"o":["B20(원20)"]},{"i":"P57","y":36.3391124,"x":127.3794223,"g":"B","q":2,"rd":1,"sl":1,"o":["B21(원21)","C1(원1)"]},{"i":"P58","y":36.3367758,"x":127.3780938,"g":"B","q":2,"rd":0,"sl":1,"o":["B22(원22)","D1(원1)"]},{"i":"P59","y":36.3372066,"x":127.3786528,"g":"B","q":2,"rd":1,"sl":1,"o":["B23(원23)","D2(원2)"]},{"i":"P60","y":36.3376646,"x":127.3791423,"g":"B","q":2,"rd":1,"sl":1,"o":["B24(원24)","D56(원56)"]},{"i":"P61","y":36.3378643,"x":127.3794246,"g":"B","q":2,"rd":1,"sl":1,"o":["B25(원25)","D3(원3)"]},{"i":"P62","y":36.3381203,"x":127.3796625,"g":"B","q":2,"rd":1,"sl":1,"o":["B26(원26)","D57(원57)"]},{"i":"P63","y":36.3384954,"x":127.3801447,"g":"B","q":3,"rd":1,"sl":1,"o":["B27(원27)","C10(원10)","D4(원4)"]},{"i":"P64","y":36.3403437,"x":127.3758513,"g":"B","q":1,"rd":0,"sl":1,"o":["B3(원3)"]},{"i":"P65","y":36.3389592,"x":127.3755132,"g":"B","q":1,"rd":1,"sl":1,"o":["B6(원6)"]},{"i":"P66","y":36.3393945,"x":127.3760667,"g":"B","q":1,"rd":1,"sl":0,"o":["B7(원7)"]},{"i":"P67","y":36.3398253,"x":127.3766257,"g":"B","q":1,"rd":1,"sl":0,"o":["B8(원8)"]},{"i":"P68","y":36.3402158,"x":127.3770899,"g":"B","q":1,"rd":1,"sl":1,"o":["B9(원9)"]},{"i":"P69","y":36.3388326,"x":127.3806169,"g":"C","q":2,"rd":1,"sl":1,"o":["C11(원11)","D5(원5)"]},{"i":"P70","y":36.3392901,"x":127.3812653,"g":"C","q":2,"rd":1,"sl":1,"o":["C12(원12)","D6(원6)"]},{"i":"P71","y":36.3394899,"x":127.3815085,"g":"C","q":2,"rd":1,"sl":1,"o":["C13(원13)","D58(원58)"]},{"i":"P72","y":36.3400886,"x":127.3823774,"g":"C","q":3,"rd":1,"sl":1,"o":["C14(원14)","D7(원7)","E1(원1)"]},{"i":"P73","y":36.3396047,"x":127.3801195,"g":"C","q":1,"rd":1,"sl":1,"o":["C2(원2)"]},{"i":"P74","y":36.3398894,"x":127.3805553,"g":"C","q":1,"rd":0,"sl":1,"o":["C3(원3)"]},{"i":"P75","y":36.3400957,"x":127.3808626,"g":"C","q":1,"rd":0,"sl":0,"o":["C4(원4)"]},{"i":"P76","y":36.3406698,"x":127.3803029,"g":"C","q":1,"rd":1,"sl":0,"o":["C5(원5)"]},{"i":"P77","y":36.3388692,"x":127.3797539,"g":"C","q":1,"rd":0,"sl":1,"o":["C6(원6)"]},{"i":"P78","y":36.3393224,"x":127.3803409,"g":"C","q":1,"rd":1,"sl":1,"o":["C7(원7)"]},{"i":"P79","y":36.3395144,"x":127.3808876,"g":"C","q":1,"rd":1,"sl":1,"o":["C8(원8)"]},{"i":"P80","y":36.339732,"x":127.381195,"g":"C","q":1,"rd":1,"sl":1,"o":["C9(원9)"]},{"i":"P81","y":36.3389712,"x":127.3837824,"g":"D","q":2,"rd":0,"sl":1,"o":["D10(원10)","E3(원3)"]},{"i":"P82","y":36.3386544,"x":127.3841972,"g":"D","q":1,"rd":0,"sl":1,"o":["D11(원11)"]},{"i":"P83","y":36.3381388,"x":127.3847989,"g":"D","q":2,"rd":0,"sl":1,"o":["D12(원12)","E4(원4)"]},{"i":"P84","y":36.337762,"x":127.3842707,"g":"D","q":1,"rd":0,"sl":1,"o":["D13(원13)"]},{"i":"P85","y":36.3372595,"x":127.3836111,"g":"D","q":1,"rd":0,"sl":1,"o":["D14(원14)"]},{"i":"P86","y":36.3364517,"x":127.3826047,"g":"D","q":1,"rd":0,"sl":0,"o":["D15(원15)"]},{"i":"P87","y":36.3359043,"x":127.381878,"g":"D","q":1,"rd":0,"sl":0,"o":["D16(원16)"]},{"i":"P88","y":36.3353297,"x":127.3812069,"g":"D","q":1,"rd":0,"sl":0,"o":["D17(원17)"]},{"i":"P89","y":36.3351323,"x":127.3809387,"g":"D","q":1,"rd":0,"sl":1,"o":["D18(원18)"]},{"i":"P90","y":36.3347373,"x":127.3804355,"g":"D","q":1,"rd":0,"sl":1,"o":["D19(원19)"]},{"i":"P91","y":36.3350898,"x":127.3801142,"g":"D","q":1,"rd":0,"sl":1,"o":["D20(원20)"]},{"i":"P92","y":36.3357593,"x":127.3793044,"g":"D","q":1,"rd":0,"sl":1,"o":["D21(원21)"]},{"i":"P93","y":36.3362477,"x":127.3787387,"g":"D","q":1,"rd":0,"sl":1,"o":["D22(원22)"]},{"i":"P94","y":36.3367744,"x":127.3789028,"g":"D","q":1,"rd":0,"sl":0,"o":["D23(원23)"]},{"i":"P95","y":36.3365708,"x":127.3791468,"g":"D","q":1,"rd":1,"sl":1,"o":["D24(원24)"]},{"i":"P96","y":36.3366875,"x":127.3792922,"g":"D","q":1,"rd":1,"sl":1,"o":["D25(원25)"]},{"i":"P97","y":36.3368865,"x":127.3790537,"g":"D","q":1,"rd":0,"sl":0,"o":["D26(원26)"]},{"i":"P98","y":36.3369408,"x":127.3790038,"g":"D","q":1,"rd":1,"sl":1,"o":["D27(원27)"]},{"i":"P99","y":36.3364343,"x":127.3795861,"g":"D","q":1,"rd":0,"sl":1,"o":["D28(원28)"]},{"i":"P100","y":36.3361091,"x":127.3798017,"g":"D","q":1,"rd":0,"sl":1,"o":["D29(원29)"]},{"i":"P101","y":36.336293,"x":127.3800699,"g":"D","q":1,"rd":0,"sl":1,"o":["D30(원30)"]},{"i":"P102","y":36.3357156,"x":127.3802843,"g":"D","q":1,"rd":1,"sl":1,"o":["D31(원31)"]},{"i":"P103","y":36.3354533,"x":127.3806005,"g":"D","q":1,"rd":1,"sl":1,"o":["D32(원32)"]},{"i":"P104","y":36.3359086,"x":127.3805136,"g":"D","q":1,"rd":1,"sl":1,"o":["D33(원33)"]},{"i":"P105","y":36.3358227,"x":127.3806246,"g":"D","q":1,"rd":1,"sl":1,"o":["D34(원34)"]},{"i":"P106","y":36.3356328,"x":127.3808297,"g":"D","q":1,"rd":1,"sl":1,"o":["D35(원35)"]},{"i":"P107","y":36.3375826,"x":127.3797977,"g":"D","q":1,"rd":1,"sl":1,"o":["D36(원36)"]},{"i":"P108","y":36.3373564,"x":127.3800863,"g":"D","q":1,"rd":0,"sl":1,"o":["D37(원37)"]},{"i":"P109","y":36.3370669,"x":127.380419,"g":"D","q":1,"rd":1,"sl":1,"o":["D38(원38)"]},{"i":"P110","y":36.3368317,"x":127.3807242,"g":"D","q":1,"rd":0,"sl":1,"o":["D39(원39)"]},{"i":"P111","y":36.33661,"x":127.3810127,"g":"D","q":1,"rd":0,"sl":1,"o":["D40(원40)"]},{"i":"P112","y":36.3363657,"x":127.3813011,"g":"D","q":1,"rd":0,"sl":1,"o":["D41(원41)"]},{"i":"P113","y":36.3379399,"x":127.3807797,"g":"D","q":1,"rd":0,"sl":1,"o":["D42(원42)"]},{"i":"P114","y":36.3375508,"x":127.3812734,"g":"D","q":1,"rd":0,"sl":1,"o":["D43(원43)"]},{"i":"P115","y":36.337153,"x":127.3817003,"g":"D","q":1,"rd":1,"sl":1,"o":["D44(원44)"]},{"i":"P116","y":36.3369312,"x":127.3820111,"g":"D","q":1,"rd":0,"sl":1,"o":["D45(원45)"]},{"i":"P117","y":36.3373082,"x":127.3824752,"g":"D","q":1,"rd":1,"sl":1,"o":["D46(원46)"]},{"i":"P118","y":36.3379008,"x":127.381743,"g":"D","q":1,"rd":0,"sl":1,"o":["D47(원47)"]},{"i":"P119","y":36.3377435,"x":127.3830287,"g":"D","q":1,"rd":1,"sl":1,"o":["D48(원48)"]},{"i":"P120","y":36.3383405,"x":127.3823299,"g":"D","q":1,"rd":1,"sl":1,"o":["D49(원49)"]},{"i":"P121","y":36.3388154,"x":127.3817864,"g":"D","q":1,"rd":0,"sl":1,"o":["D50(원50)"]},{"i":"P122","y":36.3388115,"x":127.3829894,"g":"D","q":1,"rd":1,"sl":1,"o":["D51(원51)"]},{"i":"P123","y":36.3384496,"x":127.3834387,"g":"D","q":1,"rd":0,"sl":1,"o":["D52(원52)"]},{"i":"P124","y":36.3382371,"x":127.3836772,"g":"D","q":1,"rd":1,"sl":1,"o":["D53(원53)"]},{"i":"P125","y":36.3361832,"x":127.3798828,"g":"D","q":1,"rd":0,"sl":1,"o":["D54(원54)"]},{"i":"P126","y":36.3374017,"x":127.3814231,"g":"D","q":1,"rd":0,"sl":1,"o":["D55(원55)"]},{"i":"P127","y":36.339419,"x":127.3832458,"g":"D","q":2,"rd":0,"sl":1,"o":["D59(원59)","E2(원2)"]},{"i":"P128","y":36.3396498,"x":127.3829434,"g":"D","q":1,"rd":0,"sl":1,"o":["D8(원8)"]},{"i":"P129","y":36.3392245,"x":127.3834871,"g":"D","q":1,"rd":0,"sl":1,"o":["D9(원9)"]},{"i":"P130","y":36.3385695,"x":127.3853997,"g":"E","q":1,"rd":0,"sl":1,"o":["E10(원10)"]},{"i":"P131","y":36.340907,"x":127.3836262,"g":"E","q":1,"rd":0,"sl":1,"o":["E11(원11)"]},{"i":"P132","y":36.3403645,"x":127.3841805,"g":"E","q":1,"rd":0,"sl":1,"o":["E12(원12)"]},{"i":"P133","y":36.3400338,"x":127.3847219,"g":"E","q":1,"rd":0,"sl":1,"o":["E13(원13)"]},{"i":"P134","y":36.3397823,"x":127.3851662,"g":"E","q":1,"rd":0,"sl":1,"o":["E14(원14)"]},{"i":"P135","y":36.3395197,"x":127.3855464,"g":"E","q":1,"rd":0,"sl":0,"o":["E15(원15)"]},{"i":"P136","y":36.3391013,"x":127.3860651,"g":"E","q":1,"rd":0,"sl":0,"o":["E16(원16)"]},{"i":"P137","y":36.3417027,"x":127.3849055,"g":"E","q":1,"rd":0,"sl":1,"o":["E17(원17)"]},{"i":"P138","y":36.3413407,"x":127.3853744,"g":"E","q":1,"rd":0,"sl":1,"o":["E18(원18)"]},{"i":"P139","y":36.3407413,"x":127.3860815,"g":"E","q":1,"rd":0,"sl":1,"o":["E19(원19)"]},{"i":"P140","y":36.3403411,"x":127.386553,"g":"E","q":1,"rd":0,"sl":1,"o":["E20(원20)"]},{"i":"P141","y":36.3398819,"x":127.3870993,"g":"E","q":1,"rd":0,"sl":1,"o":["E21(원21)"]},{"i":"P142","y":36.341695,"x":127.3858885,"g":"E","q":1,"rd":1,"sl":1,"o":["E22(원22)"]},{"i":"P143","y":36.3414529,"x":127.3862132,"g":"E","q":1,"rd":0,"sl":1,"o":["E23(원23)"]},{"i":"P144","y":36.3414966,"x":127.3866283,"g":"E","q":1,"rd":0,"sl":1,"o":["E24(원24)"]},{"i":"P145","y":36.3414569,"x":127.3870653,"g":"E","q":1,"rd":0,"sl":0,"o":["E25(원25)"]},{"i":"P146","y":36.3412549,"x":127.3868053,"g":"E","q":1,"rd":0,"sl":0,"o":["E26(원26)"]},{"i":"P147","y":36.34116309863256,"x":127.3866405792541,"g":"E","q":1,"rd":0,"sl":0,"o":["E27(원27)"]},{"i":"P148","y":36.3424005,"x":127.385789,"g":"E","q":1,"rd":0,"sl":1,"o":["E28(원28)"]},{"i":"P149","y":36.3422314,"x":127.3865261,"g":"E","q":1,"rd":0,"sl":1,"o":["E29(원29)"]},{"i":"P150","y":36.3421009,"x":127.3871715,"g":"E","q":1,"rd":0,"sl":1,"o":["E30(원30)"]},{"i":"P151","y":36.3420366,"x":127.3875193,"g":"E","q":1,"rd":0,"sl":1,"o":["E31(원31)"]},{"i":"P152","y":36.3418066,"x":127.3883035,"g":"E","q":1,"rd":0,"sl":1,"o":["E32(원32)"]},{"i":"P153","y":36.3414068,"x":127.3879033,"g":"E","q":1,"rd":0,"sl":0,"o":["E33(원33)"]},{"i":"P154","y":36.3408558,"x":127.3883016,"g":"E","q":1,"rd":0,"sl":0,"o":["E34(원34)"]},{"i":"P155","y":36.3414256,"x":127.3890674,"g":"E","q":1,"rd":1,"sl":0,"o":["E35(원35)"]},{"i":"P156","y":36.3413283,"x":127.3864075,"g":"E","q":1,"rd":0,"sl":0,"o":["E36(원36)"]},{"i":"P157","y":36.3417485,"x":127.3874427,"g":"E","q":1,"rd":0,"sl":0,"o":["E37(원37)"]},{"i":"P158","y":36.3404541,"x":127.3829445,"g":"E","q":1,"rd":0,"sl":1,"o":["E5(원5)"]},{"i":"P159","y":36.33983,"x":127.3836543,"g":"E","q":1,"rd":0,"sl":0,"o":["E6(원6)"]},{"i":"P160","y":36.3394428,"x":127.3842567,"g":"E","q":1,"rd":1,"sl":1,"o":["E7(원7)"]},{"i":"P161","y":36.3392029,"x":127.3845869,"g":"E","q":1,"rd":0,"sl":1,"o":["E8(원8)"]},{"i":"P162","y":36.3389767,"x":127.3848726,"g":"E","q":1,"rd":0,"sl":1,"o":["E9(원9)"]}],"e":[["P2","P3",36.1,0,2],["P2","P15",99.1,0,1],["P2","P44",16.7,1,2],["P3","P4",36.0,0,2],["P3","P18",100.4,0,2],["P4","P5",53.0,0,2],["P4","P8",35.8,0,1],["P5","P6",31.4,0,2],["P5","P11",35.3,0,1],["P5","P23",129.2,0,2],["P6","P9",32.4,0,2],["P6","P24",100.1,0,2],["P8","P11",51.4,0,0],["P8","P19",52.7,0,1],["P9","P10",36.4,0,1],["P9","P22",89.1,0,2],["P10","P13",12.0,0,0],["P10","P21",68.3,0,0],["P11","P17",37.0,0,0],["P12","P23",150.7,1,2],["P12","P44",124.9,2,2],["P13","P14",25.5,0,0],["P13","P41",128.1,0,0],["P14","P16",56.5,0,0],["P14","P21",74.8,0,0],["P14","P42",128.9,0,0],["P15","P18",34.7,0,1],["P15","P31",97.1,0,0],["P16","P30",98.2,1,1],["P16","P43",128.3,0,0],["P17","P19",51.5,0,1],["P17","P25",40.3,1,1],["P18","P19",37.9,0,2],["P18","P27",42.7,1,2],["P21","P22",34.8,0,1],["P21","P32",56.7,1,0],["P22","P24",33.9,0,2],["P22","P33",59.1,1,2],["P23","P41",116.2,0,1],["P24","P25",39.9,1,2],["P25","P26",25.2,2,1],["P26","P27",70.3,2,1],["P26","P36",75.9,2,1],["P27","P29",32.9,2,2],["P27","P31",60.4,1,1],["P29","P36",71.0,2,2],["P29","P38",104.1,2,2],["P30","P32",43.1,2,1],["P30","P33",74.8,2,2],["P30","P51",145.0,2,2],["P30","P57",249.3,2,2],["P30","P76",251.9,2,1],["P31","P35",36.0,1,1],["P32","P33",32.2,2,1],["P33","P37",107.5,2,2],["P33","P64",78.3,1,2],["P33","P68",53.8,2,2],["P35","P38",42.8,2,2],["P35","P44",234.0,2,2],["P36","P37",23.1,2,2],["P37","P39",28.7,2,2],["P38","P39",113.2,2,2],["P38","P40",74.5,2,2],["P39","P40",75.4,2,2],["P39","P64",57.8,1,2],["P39","P66",100.2,2,1],["P40","P65",110.6,2,2],["P41","P42",42.3,0,0],["P42","P43",53.9,0,0],["P46","P47",70.4,1,2],["P46","P52",133.3,1,1],["P46","P65",128.3,1,2],["P47","P48",61.5,2,2],["P47","P53",135.1,2,2],["P47","P66",130.8,2,1],["P48","P49",36.1,2,2],["P48","P54",122.7,2,1],["P48","P67",128.9,2,1],["P49","P50",27.2,2,2],["P49","P55",113.5,2,1],["P50","P51",66.1,2,2],["P50","P56",108.6,2,2],["P50","P68",131.2,2,2],["P51","P57",104.3,2,2],["P52","P53",69.4,2,1],["P52","P58",73.6,1,1],["P53","P54",66.1,2,1],["P53","P59",70.0,2,2],["P54","P55",35.7,2,0],["P54","P60",77.9,2,1],["P55","P56",33.9,2,1],["P55","P61",88.6,2,1],["P56","P57",63.3,2,2],["P56","P62",88.0,2,2],["P57","P63",94.3,2,2],["P57","P73",83.0,2,2],["P57","P77",40.2,1,2],["P58","P59",69.3,1,2],["P58","P93",82.4,0,2],["P59","P60",67.2,2,2],["P59","P98",43.2,2,2],["P60","P61",33.7,2,2],["P61","P62",35.6,2,2],["P61","P107",45.8,2,2],["P62","P63",60.0,2,2],["P63","P69",56.5,2,2],["P63","P77",54.3,1,2],["P63","P113",84.0,1,2],["P65","P66",69.3,2,1],["P66","P67",69.3,2,0],["P67","P68",60.1,2,1],["P69","P70",77.2,2,2],["P69","P118",144.6,1,2],["P70","P71",31.1,2,2],["P70","P121",70.5,1,2],["P71","P72",102.4,2,2],["P71","P80",38.9,2,2],["P72","P76",196.7,2,1],["P72","P127",107.7,1,2],["P72","P128",70.4,1,2],["P72","P158",65.1,1,2],["P73","P74",50.3,1,2],["P73","P78",37.1,2,2],["P74","P75",35.8,0,1],["P75","P76",81.2,1,0],["P75","P80",50.2,1,1],["P77","P78",72.8,1,2],["P78","P79",53.4,2,2],["P79","P80",36.7,2,2],["P81","P82",51.2,0,2],["P81","P83",129.8,0,2],["P81","P123",65.7,0,2],["P81","P127",69.2,0,2],["P81","P129",38.6,0,2],["P82","P83",78.7,0,2],["P82","P124",65.7,1,2],["P83","P84",63.2,0,2],["P83","P130",72.0,0,2],["P84","P85",81.3,0,2],["P84","P124",74.9,1,2],["P85","P86",127.3,0,1],["P85","P119",75.0,1,2],["P86","P87",89.1,0,0],["P86","P116",75.3,0,1],["P87","P88",87.7,0,0],["P87","P112",72.8,0,1],["P88","P89",32.5,0,1],["P88","P106",47.7,1,1],["P89","P90",62.9,0,2],["P89","P103",46.8,1,2],["P90","P91",48.6,0,2],["P91","P92",103.9,0,2],["P91","P103",59.4,1,2],["P92","P93",74.3,0,2],["P92","P100",59.1,0,2],["P93","P95",51.3,1,2],["P94","P95",31.5,1,1],["P94","P97",18.4,0,0],["P95","P96",18.4,2,2],["P96","P97",30.8,1,1],["P96","P99",38.5,1,2],["P96","P108",102.9,1,2],["P97","P98",7.5,1,1],["P98","P107",100.7,2,2],["P99","P109",102.5,1,2],["P99","P125",38.5,0,2],["P100","P102",61.5,1,2],["P100","P125",11.0,0,2],["P101","P104",58.4,1,2],["P101","P110",83.8,0,2],["P101","P125",20.7,0,2],["P102","P103",40.7,2,2],["P102","P104",29.7,2,2],["P103","P106",28.6,2,2],["P104","P105",13.8,2,2],["P105","P106",28.0,2,2],["P105","P112",85.5,1,2],["P107","P108",36.1,1,2],["P108","P109",43.9,1,2],["P108","P113",89.8,0,2],["P109","P110",37.8,1,2],["P110","P111",35.7,0,2],["P110","P125",104.3,0,2],["P110","P126",89.1,0,2],["P111","P112",37.5,0,2],["P111","P115",86.2,1,2],["P112","P116",89.4,0,2],["P113","P114",61.9,0,2],["P114","P118",57.3,0,2],["P114","P126",21.3,0,2],["P115","P116",37.2,1,2],["P115","P126",37.2,1,2],["P116","P117",59.0,1,2],["P117","P118",93.0,1,2],["P117","P119",69.3,2,2],["P118","P120",71.8,1,2],["P119","P120",91.2,2,2],["P119","P124",79.9,2,2],["P120","P121",71.8,1,2],["P120","P122",78.9,2,2],["P121","P128",139.1,0,2],["P122","P123",56.9,1,2],["P122","P129",64.0,1,2],["P123","P124",31.9,1,2],["P127","P128",37.3,0,2],["P127","P129",30.6,0,2],["P130","P136",84.0,0,1],["P130","P162",65.4,0,2],["P131","P132",78.1,0,2],["P131","P137",144.8,0,2],["P131","P158",79.1,0,2],["P132","P133",60.9,0,2],["P132","P159",75.9,0,1],["P133","P134",48.6,0,2],["P133","P160",77.8,1,2],["P134","P135",44.9,0,1],["P134","P161",82.7,0,2],["P135","P136",65.7,0,0],["P135","P140",128.3,0,1],["P135","P162",85.4,0,1],["P136","P141",126.9,0,1],["P137","P138",58.2,0,2],["P137","P148",110.8,0,2],["P138","P139",91.9,0,2],["P138","P142",60.6,1,2],["P139","P140",61.3,0,2],["P139","P147",68.6,0,1],["P140","P141",70.7,0,2],["P140","P153",169.3,0,1],["P141","P154",152.7,0,1],["P142","P143",39.6,1,2],["P142","P149",82.6,1,2],["P143","P156",22.2,0,1],["P144","P150",83.0,0,2],["P144","P156",27.2,0,1],["P145","P146",32.4,0,0],["P145","P157",46.8,0,0],["P146","P147",17.9,0,0],["P147","P156",27.8,0,0],["P148","P149",68.6,0,2],["P149","P150",59.6,0,2],["P150","P151",32.0,0,2],["P151","P152",74.7,0,2],["P151","P157",32.8,0,1],["P152","P153",57.1,0,1],["P152","P155",80.5,1,1],["P153","P154",70.9,0,0],["P153","P157",56.1,0,0],["P154","P155",93.4,1,0],["P158","P159",94.1,0,1],["P159","P160",69.0,1,1],["P160","P161",39.8,1,2],["P161","P162",35.9,0,2]]};
+const N={}; DATA.n.forEach(n=>N[n.i]=n);
+const EDGES = DATA.e.map(([a,b,d,rd,sl],k)=>({a,b,d,rd,sl,k}));
+const state={care:2 , road:true, slope:true, wheel:false, from:null, to:null};
+
+/* ---------- 기하 ---------- */
+const KX=Math.cos(36.34*Math.PI/180), M=111320;
+const mx=p=>p.x*KX*M, my=p=>p.y*M;
+function metres(p,q){return Math.hypot(mx(p)-mx(q), my(p)-my(q))}
+
+/* 클릭 좌표에서 가장 가까운 "구간 위의 점"을 찾는다 */
+function snap(lat,lng){
+  const P={x:lng,y:lat};
+  let best=null, bd=Infinity;
+  EDGES.forEach(e=>{
+    const A=N[e.a], B=N[e.b];
+    const ax=mx(A),ay=my(A),bx=mx(B),by=my(B),px=mx(P),py=my(P);
+    const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy;
+    let t = L2 ? ((px-ax)*dx+(py-ay)*dy)/L2 : 0;
+    t=Math.max(0,Math.min(1,t));
+    const d=Math.hypot(px-(ax+t*dx), py-(ay+t*dy));
+    if(d<bd){bd=d; best={e,t}}
+  });
+  if(!best) return null;
+  const {e,t}=best, A=N[e.a], B=N[e.b];
+  const snapM = 14;                       // 끝점에서 14m 이내면 그 지점으로 붙임
+  if(e.d*t < snapM) return {id:e.a, lat:A.y, lng:A.x, label:e.a};
+  if(e.d*(1-t) < snapM) return {id:e.b, lat:B.y, lng:B.x, label:e.b};
+  return {edge:e, t, lat:A.y+(B.y-A.y)*t, lng:A.x+(B.x-A.x)*t, label:`${e.a}–${e.b} 사이`};
+}
+
+/* ---------- 구간 위의 점을 포함한 그래프 ---------- */
+function buildGraph(){
+  const POS={}; Object.keys(N).forEach(k=>POS[k]={x:N[k].x,y:N[k].y});
+  const G={}; Object.keys(N).forEach(k=>G[k]=[]);
+  const temps=[];
+  [['@S',state.from],['@T',state.to]].forEach(([id,p])=>{
+    if(p && p.edge){ POS[id]={x:p.lng,y:p.lat}; G[id]=[]; temps.push({id,e:p.edge,t:p.t}); }
+  });
+  const split={};
+  temps.forEach(t=>{ (split[t.e.k]=split[t.e.k]||[]).push(t) });
+  const link=(u,v,d,rd,sl)=>{G[u].push({t:v,d,rd,sl}); G[v].push({t:u,d,rd,sl})};
+  EDGES.forEach(e=>{
+    const ts=split[e.k];
+    if(!ts){ link(e.a,e.b,e.d,e.rd,e.sl); return; }
+    ts.sort((p,q)=>p.t-q.t);
+    const chain=[{id:e.a,t:0},...ts,{id:e.b,t:1}];
+    for(let i=0;i<chain.length-1;i++)
+      link(chain[i].id,chain[i+1].id,e.d*(chain[i+1].t-chain[i].t),e.rd,e.sl);
+  });
+  const S = state.from ? (state.from.id||'@S') : null;
+  const T = state.to   ? (state.to.id  ||'@T') : null;
+  return {G,POS,S,T};
+}
+
+/* ---------- 비용 ---------- */
+function nCat(){ return (state.road?1:0)+(state.slope?1:0) }
+function pen(e){                        // 불편함 0~1 (고정 기준으로 나눠서, 항목을 끄면 반드시 줄어듦)
+  return ((state.road?e.rd:0)+(state.slope?e.sl:0))/4;
+}
+function hard(e){                       // 고른 항목 중 '양 끝 모두 해당'인 구간
+  return (state.road && e.rd>=2) || (state.slope && e.sl>=2);
+}
+const CAP=[0, .10, .25, 1.0];           // 단계별로 허용하는 우회 비율
+const ALPHA=[.3,.6,1,1.5,2.5,4,6,10,16,25];
+function score(G,path){                 // 거리와 불편함 합계
+  let L=0,b=0;
+  for(let i=0;i<path.length-1;i++){
+    const e=G[path[i]].find(x=>x.t===path[i+1]);
+    L+=e.d; b+=e.d*pen(e);
+  }
+  return {L,b};
+}
+function solve(G,S,T){
+  const short=dijkstra(G,S,T,e=>e.d);
+  if(!short) return {path:null,short:null};
+  if(!nCat()) return {path:short, short};
+  if(!state.wheel && state.care===1) return {path:short, short};
+  const cap = CAP[state.care-1];
+  const budget=score(G,short).L*(1+cap)+0.5;
+  let best=short, bs=score(G,short);
+  for(const a of ALPHA){
+    const p=dijkstra(G,S,T,e=>e.d*(1+a*pen(e)));
+    if(!p) continue;
+    const s=score(G,p);
+    if(s.L<=budget && (s.b<bs.b-1e-9 || (Math.abs(s.b-bs.b)<1e-9 && s.L<bs.L))){best=p;bs=s}
+  }
+  return {path:best, short};
+}
+function dijkstra(G,s,t,fn){
+  const D={},PR={},Q=new Set(Object.keys(G));
+  Object.keys(G).forEach(k=>D[k]=Infinity); D[s]=0;
+  while(Q.size){
+    let u=null,b=Infinity;
+    for(const k of Q) if(D[k]<b){b=D[k];u=k}
+    if(u===null||u===t) break;
+    Q.delete(u);
+    for(const e of G[u]){ const w=fn(e);
+      if(isFinite(w) && D[u]+w<D[e.t]){D[e.t]=D[u]+w; PR[e.t]=u} }
+  }
+  if(!isFinite(D[t])) return null;
+  const p=[t]; while(p[0]!==s){ if(!PR[p[0]]) return null; p.unshift(PR[p[0]]) }
+  return p;
+}
+function stats(G,path){
+  let dist=0, rd=[0,0,0], sl=[0,0,0], hardN=0, hardM=0;
+  for(let i=0;i<path.length-1;i++){
+    const e=G[path[i]].find(x=>x.t===path[i+1]);
+    dist+=e.d; rd[e.rd]++; sl[e.sl]++;
+    if(hard(e)){hardN++; hardM+=e.d}
+  }
+  return {dist:Math.round(dist), n:path.length-1, rd, sl, hardN, hardM:Math.round(hardM),
+          min:Math.max(1,Math.round(dist/67))};
+}
+
+/* ---------- 지도 ---------- */
+const hasKakao = typeof kakao!=='undefined' && kakao.maps && kakao.maps.Map;
+let kmap=null, kDraw=[];
+const CO=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const gcol=v=>v===0?CO('--ok'):v===1?CO('--warn'):CO('--bad');
+let fsvg,fg,fRoute,fAlt,fMark,f2ll;
+
+if(hasKakao){
+  document.getElementById('fallback').remove();
+  kakao.maps.load(()=>{
+    kmap=new kakao.maps.Map(document.getElementById('map'),
+      {center:new kakao.maps.LatLng(36.3395,127.3815), level:3});
+    EDGES.forEach(e=>new kakao.maps.Polyline({map:kmap,strokeWeight:3,strokeOpacity:.45,
+      strokeColor:gcol(Math.max(e.rd,e.sl)),
+      path:[new kakao.maps.LatLng(N[e.a].y,N[e.a].x),new kakao.maps.LatLng(N[e.b].y,N[e.b].x)]}));
+    kakao.maps.event.addListener(kmap,'click',ev=>pick(ev.latLng.getLat(),ev.latLng.getLng()));
+    document.getElementById('foot').textContent='배경 지도 © 카카오 · 골목 데이터는 직접 조사한 것입니다';
+  });
+}else{
+  buildFallback();
+  document.getElementById('foot').textContent='카카오맵 키가 없어 배경 지도 없이 표시 중입니다 · 끌어서 이동, 휠로 확대';
+}
+
+function buildFallback(){
+  const xs=DATA.n.map(n=>n.x*KX), ys=DATA.n.map(n=>-n.y);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const W=1000,H=W*(y1-y0)/(x1-x0),PD=24;
+  const sx=(W-2*PD)/(x1-x0), sy=(H-2*PD)/(y1-y0);
+  const fx=p=>PD+(p.x*KX-x0)*sx, fy=p=>PD+(-p.y-y0)*sy;
+  f2ll=(ux,uy)=>({lng:(x0+(ux-PD)/sx)/KX, lat:-(y0+(uy-PD)/sy)});
+  window.__fx=fx; window.__fy=fy;
+  const NS='http://www.w3.org/2000/svg';
+  fsvg=document.createElementNS(NS,'svg');
+  fsvg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  fsvg.setAttribute('preserveAspectRatio','xMidYMid meet');
+  fg=document.createElementNS(NS,'g'); fsvg.appendChild(fg);
+  EDGES.forEach(e=>{
+    const l=document.createElementNS(NS,'line');
+    l.setAttribute('x1',fx(N[e.a]));l.setAttribute('y1',fy(N[e.a]));
+    l.setAttribute('x2',fx(N[e.b]));l.setAttribute('y2',fy(N[e.b]));
+    l.setAttribute('stroke',gcol(Math.max(e.rd,e.sl)));
+    l.setAttribute('stroke-width',2.2);l.setAttribute('opacity',.55);
+    l.setAttribute('stroke-linecap','round'); fg.appendChild(l);
+  });
+  fAlt=document.createElementNS(NS,'g'); fg.appendChild(fAlt);
+  fRoute=document.createElementNS(NS,'g'); fg.appendChild(fRoute);
+  fMark=document.createElementNS(NS,'g'); fg.appendChild(fMark);
+  document.getElementById('fallback').appendChild(fsvg);
+
+  let s=1,tx=0,ty=0,drag=false,lx,ly,moved=0;
+  const host=document.getElementById('map');
+  const apply=()=>{fg.setAttribute('transform',`translate(${tx} ${ty}) scale(${s})`);
+    fScale=s; sizeMarks();};
+  const conv=ev=>{
+    const r=host.getBoundingClientRect(),vb=fsvg.viewBox.baseVal;
+    const k=Math.min(r.width/vb.width,r.height/vb.height);
+    const ox=(r.width-vb.width*k)/2, oy=(r.height-vb.height*k)/2;
+    return [((ev.clientX-r.left-ox)/k-tx)/s, ((ev.clientY-r.top-oy)/k-ty)/s, k];
+  };
+  host.addEventListener('wheel',ev=>{ev.preventDefault();
+    const [ux,uy]=conv(ev), ns=Math.min(12,Math.max(.7,s*(ev.deltaY<0?1.15:1/1.15)));
+    tx+=ux*(s-ns);ty+=uy*(s-ns);s=ns;apply()},{passive:false});
+  host.addEventListener('pointerdown',ev=>{drag=true;moved=0;lx=ev.clientX;ly=ev.clientY;
+    host.setPointerCapture(ev.pointerId);host.style.cursor='grabbing'});
+  host.addEventListener('pointermove',ev=>{if(!drag)return;const[,,k]=conv(ev);
+    moved+=Math.abs(ev.clientX-lx)+Math.abs(ev.clientY-ly);
+    tx+=(ev.clientX-lx)/k;ty+=(ev.clientY-ly)/k;lx=ev.clientX;ly=ev.clientY;apply()});
+  host.addEventListener('pointerup',ev=>{drag=false;host.style.cursor=locked()?'default':'crosshair';
+    if(moved<5){const [ux,uy]=conv(ev); const ll=f2ll(ux,uy); pick(ll.lat,ll.lng)}});
+  host.style.cursor='crosshair';
+}
+
+/* ---------- 선택 ---------- */
+function locked(){ return !!(state.from && state.to) }
+function lockUI(){
+  const L=locked();
+  document.getElementById('lockNote').hidden=!L;
+  document.getElementById('reset').classList.toggle('ready',L);
+  const m=document.getElementById('map');
+  if(!hasKakao) m.style.cursor = L ? 'default' : 'crosshair';
+}
+function pick(lat,lng){
+  if(locked()) return;              // 출발·도착이 모두 정해지면 '다시 선택' 전까지 지도 입력을 받지 않음
+  const p=snap(lat,lng); if(!p) return;
+  if(!state.from){state.from=p; state.to=null}
+  else state.to=p;
+  document.getElementById('vFrom').textContent=state.from?state.from.label:'지도를 누르세요';
+  document.getElementById('vTo').textContent=state.to?state.to.label:'지도를 누르세요';
+  lockUI(); run();
+}
+document.getElementById('reset').onclick=()=>{
+  state.from=state.to=null;
+  document.getElementById('vFrom').textContent=document.getElementById('vTo').textContent='지도를 누르세요';
+  lockUI(); clearDraw();
+  document.getElementById('result').innerHTML='<p class="empty">지도에서 출발지를 누르고, 이어서 도착지를 누르세요. 골목 위 어디든 누를 수 있습니다.</p>';
+};
+function clearDraw(){
+  kDraw.forEach(l=>l.setMap(null)); kDraw=[];
+  if(fRoute){fRoute.innerHTML='';fAlt.innerHTML='';fMark.innerHTML=''}
+}
+function drawPath(POS,path,g,color,width,dash){
+  if(hasKakao&&kmap){
+    kDraw.push(new kakao.maps.Polyline({map:kmap,strokeWeight:width,strokeColor:color,
+      strokeOpacity:.95,strokeStyle:dash?'shortdash':'solid',
+      path:path.map(p=>new kakao.maps.LatLng(POS[p].y,POS[p].x))}));
+    return;
+  }
+  const NS='http://www.w3.org/2000/svg';
+  const pl=document.createElementNS(NS,'polyline');
+  pl.setAttribute('points',path.map(p=>`${__fx(POS[p])},${__fy(POS[p])}`).join(' '));
+  pl.setAttribute('fill','none');pl.setAttribute('stroke',color);
+  pl.setAttribute('stroke-width',width);pl.setAttribute('stroke-linejoin','round');
+  pl.setAttribute('stroke-linecap','round');
+  if(dash) pl.setAttribute('stroke-dasharray','7 5');
+  g.appendChild(pl);
+}
+function drawMarks(){
+  [[state.from,CO('--from')],[state.to,CO('--to')]].forEach(([p,c])=>{
+    if(!p) return;
+    if(hasKakao&&kmap){
+      // 미터 단위 Circle 대신 화면 고정 크기 오버레이 — 확대해도 점이 커지지 않음
+      const el=document.createElement('div');
+      el.style.cssText='width:13px;height:13px;border-radius:50%;background:'+c+
+        ';border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)';
+      kDraw.push(new kakao.maps.CustomOverlay({map:kmap,
+        position:new kakao.maps.LatLng(p.lat,p.lng),
+        content:el, xAnchor:.5, yAnchor:.5, zIndex:5}));
+      return;
+    }
+    const NS='http://www.w3.org/2000/svg';
+    const cc=document.createElementNS(NS,'circle');
+    cc.setAttribute('cx',__fx({x:p.lng,y:p.lat}));cc.setAttribute('cy',__fy({x:p.lng,y:p.lat}));
+    cc.setAttribute('fill',c);cc.setAttribute('stroke',CO('--paper-2'));
+    fMark.appendChild(cc);
+  });
+  sizeMarks();
+}
+// 확대 배율에 반비례하게 반지름을 줄여 화면상 크기를 일정하게 유지
+let fScale=1;
+function sizeMarks(){
+  if(!fMark) return;
+  fMark.querySelectorAll('circle').forEach(c=>{
+    c.setAttribute('r', 7/fScale);
+    c.setAttribute('stroke-width', 2/fScale);
+  });
+}
+
+/* ---------- 실행 ---------- */
+function run(){
+  clearDraw(); drawMarks();
+  const box=document.getElementById('result');
+  if(!state.from||!state.to){
+    box.innerHTML='<p class="empty">'+(state.from?'도착지를 눌러 주세요.':'출발지를 눌러 주세요.')+'</p>';
+    return;
+  }
+  const {G,POS,S,T}=buildGraph();
+  if(S===T){box.innerHTML='<p class="empty">출발지와 도착지가 같습니다.</p>'; return}
+  const {path, short}=solve(G,S,T);
+  if(!path){
+    box.innerHTML=`<p class="fail">두 지점을 잇는 길을 찾지 못했습니다.</p>
+      <p class="note">조사 범위 밖이거나 아직 연결을 기록하지 않은 구간일 수 있습니다.</p>`;
+    return;
+  }
+  const s=stats(G,path), ss=short?stats(G,short):null;
+  if(short && short.join()!==path.join()) drawPath(POS,short,fAlt,CO('--alt'),3,true);
+  drawPath(POS,path,fRoute,CO('--route'),5,false);
+
+  const bar=(g,label)=>{const t=g[0]+g[1]+g[2]||1;
+    return `<div class="row"><dt>${label}</dt><dd style="flex:1">
+      <div class="bar"><i style="width:${g[0]/t*100}%;background:var(--ok)"></i>
+      <i style="width:${g[1]/t*100}%;background:var(--warn)"></i>
+      <i style="width:${g[2]/t*100}%;background:var(--bad)"></i></div>
+      <span style="font-size:12px;color:var(--ink-soft)">양호 ${g[0]} · 주의 ${g[1]} · 어려움 ${g[2]}</span>
+    </dd></div>`};
+  let cmp='';
+  if(ss && ss.dist<s.dist){
+    const pct=Math.round((s.dist/ss.dist-1)*100);
+    const was=(state.road?ss.rd[2]:0)+(state.slope?ss.sl[2]:0);
+    const now=(state.road?s.rd[2]:0)+(state.slope?s.sl[2]:0);
+    cmp=`<p class="note">가장 짧은 길보다 ${s.dist-ss.dist}m(${pct}%) 더 걷는 대신, 어려운 구간이 ${was}개에서 ${now}개로 줄었습니다. 회색 점선이 가장 짧은 길입니다.</p>`;
+  }else if(ss) cmp='<p class="note">이 길이 가장 짧은 길이기도 합니다.</p>';
+  const wcNote=s=>{
+    if(!state.wheel) return '';
+    if(!s.hardN) return '<p class="note">이 경로에는 양 끝 모두 해당하는 구간이 없습니다.</p>';
+    return `<p class="note"><b>이 경로에 주의할 구간이 ${s.hardN}개(약 ${s.hardM}m) 있습니다.</b>
+      경사와 파임이 있는지만 기록했고 기울기는 재지 않았습니다. 지날 수 있는지는 이 사이트가 판단하지 않습니다 —
+      전동휠체어인지, 동행이 있는지에 따라 다르니 직접 확인하고 정하세요.
+      더 돌아가도 괜찮다면 아래 한도를 올려 보세요.</p>`;
+  };
+  box.innerHTML=`<p class="big">${s.dist}<span class="unit">m · 약 ${s.min}분</span></p>
+    <dl><div class="row"><dt>지나는 골목</dt><dd>${s.n}개 구간</dd></div>
+    ${bar(s.rd,'도로 상태')}${bar(s.sl,'경사')}</dl>
+    <div class="legend"><span><i style="background:var(--ok)"></i>양호</span>
+      <span><i style="background:var(--warn)"></i>한쪽만</span>
+      <span><i style="background:var(--bad)"></i>양 끝 모두</span></div>${wcNote(s)}${cmp}`;
+}
+
+/* ---------- 조작 ---------- */
+function press(ids,on){ids.forEach(i=>document.getElementById(i)
+  .setAttribute('aria-pressed', i===on?'true':'false'))}
+document.getElementById('rd0').onclick=()=>{state.road=false;press(['rd0','rd1'],'rd0');modeUI();run()};
+document.getElementById('rd1').onclick=()=>{state.road=true; press(['rd0','rd1'],'rd1');modeUI();run()};
+document.getElementById('sl0').onclick=()=>{state.slope=false;press(['sl0','sl1'],'sl0');modeUI();run()};
+document.getElementById('sl1').onclick=()=>{state.slope=true; press(['sl0','sl1'],'sl1');modeUI();run()};
+function modeUI(){
+  document.getElementById('careBlock').classList.toggle('dim', !nCat());
+  document.getElementById('wcBlock').classList.toggle('dim', !nCat());
+  document.getElementById('offNote').hidden = nCat()>0;
+}
+document.getElementById('wc0').onclick=()=>{state.wheel=false;press(['wc0','wc1'],'wc0');
+  state.care=2; press(['c1','c2','c3','c4'],'c2'); modeUI();run()};
+document.getElementById('wc1').onclick=()=>{state.wheel=true; press(['wc0','wc1'],'wc1');
+  state.care=4; press(['c1','c2','c3','c4'],'c4'); modeUI();run()};
+['c1','c2','c3','c4'].forEach((id,i)=>document.getElementById(id).onclick=()=>{
+  state.care=i+1; press(['c1','c2','c3','c4'],id); run()});
+
+modeUI(); lockUI();
+document.getElementById('sub').textContent =
+  `골목 ${EDGES.length}구간 · 파임 ${EDGES.filter(e=>e.rd===2).length}구간 · 경사 ${EDGES.filter(e=>e.sl===2).length}구간`;
+</script>
+</body>
+</html>
